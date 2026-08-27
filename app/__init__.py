@@ -1,0 +1,1 @@
+"""IP asset management application."""

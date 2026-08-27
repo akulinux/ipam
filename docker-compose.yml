@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: ipam-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ipam
+      POSTGRES_USER: ipam
+      POSTGRES_PASSWORD: ipam_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - ipam_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ipam -d ipam"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ipam_postgres_data:
