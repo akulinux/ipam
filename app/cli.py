@@ -305,7 +305,7 @@ def list_scans(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
-        description="IP资产中心命令行工具",
+        description="网络资产中心命令行工具",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -341,7 +341,7 @@ def build_parser() -> argparse.ArgumentParser:
     scans_parser.set_defaults(func=list_scans)
 
     export_parser = subparsers.add_parser("export-assets", help="导出资产 Excel")
-    export_parser.add_argument("--output", default="ip资产清单.xlsx")
+    export_parser.add_argument("--output", default="资产清单.xlsx")
     export_parser.add_argument("--template", action="store_true")
     export_parser.set_defaults(func=export_assets)
     return parser

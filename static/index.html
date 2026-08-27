@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>IP资产中心</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260827-scan-history-select" />
+    <title>网络资产中心</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260827-session-menu" />
   </head>
   <body>
     <section class="login-screen" id="login-screen">
@@ -12,7 +12,7 @@
         <div class="brand login-brand">
           <div class="brand-mark">IP</div>
           <div>
-            <div class="brand-title">IP资产中心</div>
+            <div class="brand-title">网络资产中心</div>
             <div class="brand-subtitle">NETWORK INVENTORY</div>
           </div>
         </div>
@@ -38,31 +38,22 @@
         <div class="brand">
           <div class="brand-mark">IP</div>
           <div>
-            <div class="brand-title">IP资产中心</div>
+            <div class="brand-title">网络资产中心</div>
             <div class="brand-subtitle">NETWORK INVENTORY</div>
           </div>
         </div>
-        <div class="workspace-tag"><span class="status-dot"></span> 总部网络 · 生产环境</div>
         <nav class="nav-list" aria-label="主导航">
-          <button class="nav-item active" data-view="dashboard"><span class="nav-icon">⌂</span><span>总览</span></button>
-          <button class="nav-item" data-view="assets"><span class="nav-icon">▦</span><span>IP资产</span><span class="nav-count" id="nav-asset-count">0</span></button>
-          <button class="nav-item" data-view="networks"><span class="nav-icon">◇</span><span>网段管理</span></button>
-          <button class="nav-item" data-view="scans"><span class="nav-icon">◌</span><span>扫描任务</span></button>
-          <button class="nav-item" data-view="alerts"><span class="nav-icon">!</span><span>安全告警</span><span class="nav-count warn" id="nav-alert-count">0</span></button>
+          <button class="nav-item active" data-view="dashboard"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.8V20h11V10.8"/><path d="M10.2 20v-6h3.6v6"/></svg></span><span>资源总览</span></button>
+          <button class="nav-item" data-view="assets"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></span><span>资产清单</span><span class="nav-count" id="nav-asset-count">0</span></button>
+          <button class="nav-item" data-view="networks"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="12" r="2"/><path d="M7.7 10.8 10.4 7.6"/><path d="M13.6 7.6 16.3 10.8"/><path d="M8 12h8"/></svg></span><span>网段管理</span></button>
+          <button class="nav-item" data-view="scans"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 5v3"/><path d="M16.2 7.8 14 10"/><path d="M19 12h-3"/></svg></span><span>扫描任务</span></button>
+          <button class="nav-item" data-view="alerts"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 19H3Z"/><path d="M12 9v5"/><path d="M12 16.5h.01"/></svg></span><span>安全告警</span><span class="nav-count warn" id="nav-alert-count">0</span></button>
         </nav>
-        <div class="sidebar-foot">
-          <div class="operator">
-            <div class="avatar">A</div>
-            <div><strong>admin</strong><span>系统管理员</span></div>
-            <button class="icon-btn icon-btn-dark" data-action="logout" title="退出登录">↪</button>
-          </div>
-          <div class="version">IPAM Console <span>v0.1</span></div>
-        </div>
       </aside>
 
       <main class="main-shell">
         <header class="topbar">
-          <div class="breadcrumb"><span>网络运营</span><span class="breadcrumb-sep">/</span><strong id="breadcrumb-current">总览</strong></div>
+          <div class="breadcrumb"><span>网络运营</span><span class="breadcrumb-sep">/</span><strong id="breadcrumb-current">资源总览</strong></div>
           <div class="topbar-actions">
             <label class="search-box">
               <span>⌕</span>
@@ -70,7 +61,25 @@
             </label>
             <button class="icon-btn" data-action="refresh" title="刷新数据">↻</button>
             <button class="notification-btn" data-view="alerts" title="查看安全告警"><span>♢</span><i></i></button>
-            <div class="top-avatar">A</div>
+            <div class="topbar-session">
+              <button class="session-trigger" type="button" data-action="toggle-session" aria-haspopup="true" aria-expanded="false" title="账户菜单">
+                <span class="avatar session-avatar">A</span>
+                <span class="session-copy">
+                  <strong class="session-name">admin</strong>
+                </span>
+                <span class="session-caret" aria-hidden="true">⌄</span>
+              </button>
+              <div class="session-menu" role="menu" aria-label="账户菜单">
+                <div class="session-menu-head">
+                  <span class="session-role">系统管理员</span>
+                  <span class="session-version">v0.1</span>
+                </div>
+                <button class="session-menu-item" type="button" data-action="logout" role="menuitem">
+                  <span aria-hidden="true">↪</span>
+                  <span>退出登录</span>
+                </button>
+              </div>
+            </div>
           </div>
         </header>
         <section class="content" id="app"></section>
@@ -81,6 +90,6 @@
       <div class="modal" id="modal"></div>
     </div>
     <input type="file" id="import-file" accept=".xlsx,.xlsm" hidden />
-    <script src="/static/app.js?v=20260827-scan-history-select"></script>
+    <script src="/static/app.js?v=20260827-session-menu"></script>
   </body>
 </html>

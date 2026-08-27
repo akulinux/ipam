@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "IP资产中心"
+    app_name: str = "网络资产中心"
     database_url: str = "sqlite:///./ipam.db"
     auth_username: str = "admin"
     auth_password: str = "admin123"

@@ -24,7 +24,7 @@ from .models import Alert, Device, IPAsset, Network, NetworkInterface, ScanJob
 from .scanner import run_scan, scan_overlap_warnings
 
 
-app = FastAPI(title="IP资产中心", version="0.1.0")
+app = FastAPI(title=settings.app_name, version="0.1.0")
 BASE_DIR = Path(__file__).resolve().parent.parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
@@ -905,7 +905,7 @@ def resolve_alert(alert_id: int, db: Session = Depends(get_db)):
 def create_workbook(db: Session, template: bool = False) -> BytesIO:
     workbook = Workbook()
     sheet = workbook.active
-    sheet.title = "IP资产"
+    sheet.title = "资产清单"
     headers = [
         "序号",
         "IP地址",
@@ -949,7 +949,7 @@ def create_workbook(db: Session, template: bool = False) -> BytesIO:
 @app.get("/api/export/assets")
 def export_assets(template: bool = False, db: Session = Depends(get_db)):
     output = create_workbook(db, template)
-    filename = "ip资产导入模板.xlsx" if template else "ip资产清单.xlsx"
+    filename = "资产清单导入模板.xlsx" if template else "资产清单.xlsx"
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

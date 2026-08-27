@@ -14,8 +14,8 @@ const state = {
 const deviceTypeOptions = ["服务器", "虚拟机", "电脑", "存储", "交换机", "路由器", "防火墙", "打印机", "其他"];
 
 const labels = {
-  dashboard: "总览",
-  assets: "IP资产",
+  dashboard: "资源总览",
+  assets: "资产清单",
   networks: "网段管理",
   scans: "扫描任务",
   alerts: "安全告警",
@@ -76,7 +76,7 @@ function statusPill(status, online = false, unknown = false) {
 
 function pageHeading(eyebrow, title, description, actions = "") {
   return `<div class="page-heading">
-    <div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div>
+    <div><h1>${title}</h1><p>${description}</p></div>
     <div class="heading-actions">${actions}</div>
   </div>`;
 }
@@ -86,9 +86,9 @@ function setShellTitle() {
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === state.view));
 }
 
-function statCard(icon, iconClass, label, value, meta, accent = "") {
-  return `<article class="stat-card">
-    <div class="stat-top"><span>${label}</span><span class="stat-icon ${iconClass}">${icon}</span></div>
+function statCard(icon, tone, label, value, meta, accent = "") {
+  return `<article class="stat-card tone-card-${tone || "teal"}">
+    <div class="stat-top"><span>${label}</span><span class="stat-icon">${icon}</span></div>
     <div class="stat-value">${value}</div>
     <div class="stat-meta">${accent ? `<em>${accent}</em>` : ""}${meta}</div>
   </article>`;
@@ -154,15 +154,33 @@ function selectedNetworkIds(root) {
 
 function showLogin(message = "") {
   state.authenticated = false;
+  closeSessionMenu();
   appShell.classList.add("hidden");
   loginScreen.classList.remove("hidden");
   loginError.textContent = message;
 }
 
+function closeSessionMenu() {
+  const session = document.querySelector(".topbar-session");
+  const trigger = document.querySelector(".session-trigger");
+  session?.classList.remove("open");
+  trigger?.setAttribute("aria-expanded", "false");
+}
+
+function toggleSessionMenu() {
+  const session = document.querySelector(".topbar-session");
+  const trigger = document.querySelector(".session-trigger");
+  if (!session || !trigger) return;
+  const isOpen = !session.classList.contains("open");
+  session.classList.toggle("open", isOpen);
+  trigger.setAttribute("aria-expanded", String(isOpen));
+}
+
 function showApp(username = "admin") {
   state.authenticated = true;
-  document.querySelectorAll(".avatar, .top-avatar").forEach((avatar) => { avatar.textContent = username.charAt(0).toUpperCase(); });
-  document.querySelector(".operator strong").textContent = username;
+  document.querySelectorAll(".avatar").forEach((avatar) => { avatar.textContent = username.charAt(0).toUpperCase(); });
+  const sessionName = document.querySelector(".session-name");
+  if (sessionName) sessionName.textContent = username;
   loginScreen.classList.add("hidden");
   appShell.classList.remove("hidden");
 }
@@ -232,42 +250,39 @@ async function renderDashboard() {
   const scanRows = scans.map((scan) => `
     <tr><td class="mono">${esc(scan.target)}</td><td>实时 · ${esc(scan.scan_type)}</td><td>${scan.online}</td><td>${scan.new_unknown}</td><td>${timeAgo(scan.started_at)}</td></tr>
   `).join("");
-  app.innerHTML = pageHeading("NETWORK OVERVIEW", "网络资产总览", `最后同步于 ${new Date().toLocaleString("zh-CN", { hour12: false })}`, `
-    <button class="btn" data-action="export-template">⇩ <span>下载模板</span></button>
-    <button class="btn btn-primary" data-action="open-run-scan">◌ <span>立即扫描</span></button>
-  `) + `
+  app.innerHTML = pageHeading("RESOURCE OVERVIEW", "资源总览", `最后同步于 ${new Date().toLocaleString("zh-CN", { hour12: false })}`) + `
   <section class="stats-grid">
-    ${statCard("▦", "", "地址总量", summary.total_addresses.toLocaleString(), "个可管理地址", "↑ 12")}
-    ${statCard("●", "", "在线设备", summary.online.toLocaleString(), `已登记 ${summary.used} 个`, "↑ 5.8%")}
+    ${statCard("▦", "blue", "地址总量", summary.total_addresses.toLocaleString(), "个可管理地址", "↑ 12")}
+    ${statCard("●", "teal", "在线设备", summary.online.toLocaleString(), `已登记 ${summary.used} 个`, "↑ 5.8%")}
     ${statCard("!", "amber", "待处理告警", summary.open_alerts, `${summary.unknown} 个陌生 IP · ${summary.conflicts} 个冲突`, summary.open_alerts ? "需要关注" : "")}
-    ${statCard("◒", "blue", "资产利用率", `${summary.utilization}%`, "在用地址 / 可用地址", "本月")}
+    ${statCard("◒", "cyan", "资产利用率", `${summary.utilization}%`, "在用地址 / 可用地址", "本月")}
   </section>
   <section class="visual-grid">
-    <article class="panel visual-panel">
+    <article class="panel visual-panel panel-tint-teal">
       <div class="panel-header"><div><h2>设备状态图</h2><p>扫描结果与安全态势</p></div></div>
       <div class="state-grid">${stateTiles(visuals.device_state)}</div>
     </article>
-    <article class="panel visual-panel">
+    <article class="panel visual-panel panel-tint-blue">
       <div class="panel-header"><div><h2>IP状态分布</h2><p>在用、闲置、预留</p></div></div>
       <div class="state-grid state-grid-compact">${stateTiles(visuals.asset_status)}</div>
     </article>
-    <article class="panel visual-panel">
+    <article class="panel visual-panel panel-tint-cyan">
       <div class="panel-header"><div><h2>设备类型分布</h2><p>按资产类型聚合</p></div></div>
       <div class="type-list">${typeBars(visuals.device_types)}</div>
     </article>
   </section>
   <section class="dashboard-grid">
-    <article class="panel chart-panel">
+    <article class="panel chart-panel panel-tint-teal">
       <div class="panel-header"><div><h2>地址使用率</h2><p>按网段查看 IP 使用情况</p></div><button class="panel-link" data-view="networks">查看全部 →</button></div>
       <div class="utilization-layout"><div class="donut" style="background:conic-gradient(var(--teal) 0deg ${Math.min(summary.utilization * 3.6, 359)}deg, #dce9e7 ${Math.min(summary.utilization * 3.6, 359)}deg 360deg)"><div class="donut-content"><strong>${summary.utilization}%</strong><span>总体使用率</span></div></div><div class="network-bars">${bars}</div></div>
     </article>
-    <article class="panel">
+    <article class="panel panel-tint-amber">
       <div class="panel-header"><div><h2>安全动态</h2><p>需要网络管理员关注的事件</p></div><button class="panel-link" data-view="alerts">全部告警 →</button></div>
       <div class="severity-strip">${severityStrip(visuals.alert_severity)}</div>
       <div class="feed-list">${alertRows}</div>
     </article>
   </section>
-  <article class="panel" style="margin-top:18px">
+  <article class="panel panel-tint-blue" style="margin-top:18px">
     <div class="panel-header"><div><h2>最近扫描任务</h2><p>周期任务与手动扫描记录</p></div><button class="panel-link" data-view="scans">任务中心 →</button></div>
     <table class="scan-table"><thead><tr><th>扫描目标</th><th>探测方式</th><th>在线</th><th>新增入库</th><th>完成时间</th></tr></thead><tbody>${scanRows || '<tr><td colspan="5"><div class="empty-state">暂无扫描记录</div></td></tr>'}</tbody></table>
   </article>`;
@@ -296,7 +311,7 @@ async function renderAssets() {
       <td class="notes-cell">${esc(asset.notes)}</td>
       <td><div class="row-actions"><button class="row-action" title="编辑资产" data-action="edit-asset" data-id="${asset.id}">✎</button></div></td>
     </tr>`).join("");
-  app.innerHTML = pageHeading("ASSET INVENTORY", "IP资产清单", `共 ${data.total} 条记录，字段按 IP 地址、设备归属和责任信息维护`, `
+  app.innerHTML = pageHeading("ASSET INVENTORY", "资产清单", `共 ${data.total} 条记录，字段按 IP 地址、设备归属和责任信息维护`, `
     <button class="btn" data-action="open-bulk-edit" data-bulk-action ${selectedCount ? "" : "disabled"}>✎ <span>批量编辑</span></button>
     <button class="btn btn-danger" data-action="bulk-delete-assets" data-bulk-action ${selectedCount ? "" : "disabled"}>× <span>删除选中</span></button>
     <button class="btn" data-action="import">⇧ <span>批量导入</span></button>
@@ -313,7 +328,7 @@ async function renderAssets() {
 async function renderNetworks() {
   const { items } = await api("/api/networks");
   const cards = items.map((network, index) => `
-    <article class="network-card">
+    <article class="network-card tone-card-${["teal", "blue", "cyan", "amber"][index % 4]}">
       <div class="network-card-head"><div><div class="network-name">${esc(network.name)}</div><div class="network-cidr">${esc(network.cidr)}</div></div><span class="status-pill ${network.enabled ? "status-online" : "status-idle"}">${network.enabled ? "周期扫描中" : "已停用"}</span></div>
       <div class="network-desc">${esc(network.description || "暂无网段描述")}</div>
       <div class="bar-label"><span>资产使用率</span><span>${network.utilization}%</span></div><div class="bar-track"><div class="bar-fill ${["", "amber", "blue", "red"][index % 4]}" style="width:${Math.max(network.utilization, 2)}%"></div></div>
@@ -329,7 +344,7 @@ async function renderScans() {
   [...state.selectedScans].forEach((id) => { if (!visibleIds.includes(id)) state.selectedScans.delete(id); });
   const rows = items.map((scan) => `<tr><td class="select-cell"><input class="scan-select" type="checkbox" value="${scan.id}" ${state.selectedScans.has(String(scan.id)) ? "checked" : ""} /></td><td class="mono">${esc(scan.target)}</td><td>实时扫描</td><td>${scan.total}</td><td>${scan.online}</td><td>${scan.offline}</td><td>${scan.new_unknown}</td><td>${scan.conflicts}</td><td>${timeAgo(scan.started_at)}</td></tr>`).join("");
   app.innerHTML = pageHeading("SCAN CENTER", "扫描任务", "ICMP 不可达时自动回退 TCP 探测，兼容禁 Ping 环境", `<button class="btn btn-primary" data-action="open-run-scan">◌ <span>发起扫描</span></button>`) + `
-  <section class="scan-layout"><article class="panel run-panel"><h2>快速扫描</h2><p>可填单个 IP 或 CIDR；留空时使用已选网段。</p><div class="form-field"><label>自定义扫描目标</label><input id="quick-scan-custom" placeholder="192.168.1.100 或 10.0.0.0/24" /></div><div class="form-field"><label>已保存网段</label><div class="check-list" id="quick-scan-networks"></div></div><button class="btn btn-primary" data-action="run-quick-scan">▶ 开始扫描</button><div class="scan-note">实时扫描会把新发现的在线 IP 按资产模板加入 IP资产；离线地址只记录在扫描统计中。</div></article><article class="panel scan-history"><div class="panel-header"><div><h2>扫描历史</h2><p>最近扫描任务</p></div><div class="scan-actions"><span class="bulk-count" id="scan-selected-count">已选 ${state.selectedScans.size} 条</span><button class="btn btn-small btn-danger" data-action="delete-selected-scans" data-scan-bulk-action ${state.selectedScans.size ? "" : "disabled"}>× 删除选中</button><button class="btn btn-small btn-danger" data-action="delete-all-scans" ${items.length ? "" : "disabled"}>清空历史</button></div></div><div class="asset-table-wrap"><table class="asset-table"><thead><tr><th class="select-cell"><input id="scan-select-all" type="checkbox" ${visibleIds.length && visibleIds.every((id) => state.selectedScans.has(id)) ? "checked" : ""} /></th><th>目标</th><th>类型</th><th>地址数</th><th>在线</th><th>离线</th><th>新增入库</th><th>冲突</th><th>时间</th></tr></thead><tbody>${rows || '<tr><td colspan="9"><div class="empty-state">暂无任务</div></td></tr>'}</tbody></table></div></article></section>`;
+  <section class="scan-layout"><article class="panel run-panel"><h2>快速扫描</h2><p>可填单个 IP 或 CIDR；留空时使用已选网段。</p><div class="form-field"><label>自定义扫描目标</label><input id="quick-scan-custom" placeholder="192.168.1.100 或 10.0.0.0/24" /></div><div class="form-field"><label>已保存网段</label><div class="check-list" id="quick-scan-networks"></div></div><button class="btn btn-primary" data-action="run-quick-scan">▶ 开始扫描</button><div class="scan-note">实时扫描会把新发现的在线 IP 按资产模板加入资产清单；离线地址只记录在扫描统计中。</div></article><article class="panel scan-history"><div class="panel-header"><div><h2>扫描历史</h2><p>最近扫描任务</p></div><div class="scan-actions"><span class="bulk-count" id="scan-selected-count">已选 ${state.selectedScans.size} 条</span><button class="btn btn-small btn-danger" data-action="delete-selected-scans" data-scan-bulk-action ${state.selectedScans.size ? "" : "disabled"}>× 删除选中</button><button class="btn btn-small btn-danger" data-action="delete-all-scans" ${items.length ? "" : "disabled"}>清空历史</button></div></div><div class="asset-table-wrap"><table class="asset-table"><thead><tr><th class="select-cell"><input id="scan-select-all" type="checkbox" ${visibleIds.length && visibleIds.every((id) => state.selectedScans.has(id)) ? "checked" : ""} /></th><th>目标</th><th>类型</th><th>地址数</th><th>在线</th><th>离线</th><th>新增入库</th><th>冲突</th><th>时间</th></tr></thead><tbody>${rows || '<tr><td colspan="9"><div class="empty-state">暂无任务</div></td></tr>'}</tbody></table></div></article></section>`;
   const networks = await api("/api/networks");
   const selectedIds = new Set(networks.items[0] ? [String(networks.items[0].id)] : []);
   document.querySelector("#quick-scan-networks").innerHTML = networkChoiceList(networks.items, selectedIds);
@@ -338,7 +353,7 @@ async function renderScans() {
 
 async function renderAlerts() {
   const { items } = await api("/api/alerts", { method: "GET" });
-  const cards = items.map((alert) => `<article class="alert-card"><div class="alert-icon ${alert.severity}">${alert.severity === "critical" ? "!" : "⚠"}</div><div><h3>${esc(alert.title)}</h3><p>${esc(alert.description)}</p><div class="alert-meta">${esc(alert.ip_cidr)} · ${timeAgo(alert.created_at)}</div></div><button class="btn btn-small" data-action="resolve-alert" data-id="${alert.id}">标记已处理</button></article>`).join("");
+  const cards = items.map((alert) => `<article class="alert-card severity-${alert.severity}"><div class="alert-icon ${alert.severity}">${alert.severity === "critical" ? "!" : "⚠"}</div><div><h3>${esc(alert.title)}</h3><p>${esc(alert.description)}</p><div class="alert-meta">${esc(alert.ip_cidr)} · ${timeAgo(alert.created_at)}</div></div><button class="btn btn-small" data-action="resolve-alert" data-id="${alert.id}">标记已处理</button></article>`).join("");
   app.innerHTML = pageHeading("SECURITY WATCH", "安全告警", `${items.length} 个待处理事件，持续关注陌生接入与地址冲突`, `<button class="btn" data-action="refresh">↻ <span>刷新告警</span></button>`) + `<div class="alerts-list">${cards || '<div class="panel"><div class="empty-state">所有告警都已处理，网络很安静</div></div>'}</div>`;
 }
 
@@ -434,6 +449,13 @@ function showToast(message) {
 }
 
 document.addEventListener("click", async (event) => {
+  const sessionToggle = event.target.closest("[data-action='toggle-session']");
+  if (sessionToggle) {
+    toggleSessionMenu();
+    return;
+  }
+  if (!event.target.closest(".topbar-session")) closeSessionMenu();
+
   const selectAll = event.target.closest("#asset-select-all");
   if (selectAll) {
     document.querySelectorAll(".asset-select").forEach((input) => {
@@ -511,6 +533,7 @@ document.addEventListener("click", async (event) => {
   if (!action) return;
   try {
     if (action === "logout") {
+      closeSessionMenu();
       await api("/api/auth/logout", { method: "POST" });
       state.selectedAssets.clear();
       state.selectedScans.clear();
@@ -587,6 +610,10 @@ document.addEventListener("click", async (event) => {
   } catch (error) {
     showToast(error.message);
   }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeSessionMenu();
 });
 
 document.addEventListener("change", async (event) => {
