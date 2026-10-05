@@ -15,6 +15,21 @@ from .config import settings
 
 
 FALLBACK_PORTS = settings.fallback_ports
+SCAN_PENDING_NOTE = "扫描发现，待完善资产信息"
+
+
+def pending_ip_alert(host: str, asset: IPAsset, online: bool) -> Alert:
+    scan_state = "在线" if online else "离线"
+    return Alert(
+        alert_type="unknown_ip",
+        severity="high" if online else "medium",
+        title="发现待确认 IP",
+        description=(
+            f"{host} 已通过扫描发现，当前扫描结果为{scan_state}，"
+            "尚未人工维护资产信息，请核验后补全。"
+        ),
+        ip_cidr=asset.ip_cidr,
+    )
 
 
 def _ping(ip: str, timeout_ms: int = 450) -> bool:
@@ -176,12 +191,12 @@ def run_scan(db: Session, target: str, mode: str = "live") -> ScanJob:
     new_asset_prefix = scan_asset_prefix(parsed, network)
     for host, online, _method in results:
         asset = existing.get(host)
-        if asset is None and online:
-            observed_mac = _mac_from_arp(host)
+        if asset is None:
+            observed_mac = _mac_from_arp(host) if online else ""
             asset = IPAsset(
                 ip_cidr=f"{host}/{new_asset_prefix}",
                 network_id=network.id if network else None,
-                status="在用",
+                status="在用" if online else "闲置",
                 gateway=network.gateway if network else "",
                 mac=observed_mac,
                 vlan=network.vlan if network else "",
@@ -192,22 +207,14 @@ def run_scan(db: Session, target: str, mode: str = "live") -> ScanJob:
                 is_unknown=True,
                 source="scan",
                 observed_mac=observed_mac,
-                is_online=True,
+                is_online=online,
                 last_scan_at=scan_time,
-                notes="扫描发现，待完善资产信息",
+                notes=SCAN_PENDING_NOTE,
             )
             db.add(asset)
             existing[host] = asset
             unknown_count += 1
-            db.add(
-                Alert(
-                    alert_type="unknown_ip",
-                    severity="high",
-                    title="发现陌生接入 IP",
-                    description=f"{host} 未在资产库登记，建议核验设备身份与接入位置。",
-                    ip_cidr=asset.ip_cidr,
-                )
-            )
+            db.add(pending_ip_alert(host, asset, online))
         elif asset is not None:
             asset.is_online = online
             asset.last_scan_at = scan_time
@@ -215,13 +222,11 @@ def run_scan(db: Session, target: str, mode: str = "live") -> ScanJob:
                 asset.observed_mac = _mac_from_arp(host)
             if online and asset.observed_mac and not asset.mac:
                 asset.mac = asset.observed_mac
-            if online and asset.source == "scan" and asset.status == "闲置":
-                asset.status = "在用"
-            if asset.source == "scan" and not online:
-                asset.notes = "最近一次扫描不可达"
 
     db.flush()
     all_assets = assets_for_scan_scope(db, network, hosts)
+    for asset in all_assets:
+        asset.is_conflict = False
     mac_groups: dict[str, list[IPAsset]] = {}
     for asset in all_assets:
         mac = (asset.observed_mac or asset.mac).strip().upper()
@@ -258,7 +263,7 @@ def run_scan(db: Session, target: str, mode: str = "live") -> ScanJob:
         duration_ms=max(1, int((time.perf_counter() - started) * 1000)),
         started_at=datetime.utcnow(),
         finished_at=datetime.utcnow(),
-        detail="ICMP 探测失败后自动执行 TCP 端口探测；新发现在线 IP 已按资产模板加入 IP 资产。",
+        detail="ICMP 探测失败后自动执行 TCP 端口探测；新发现 IP 已按资产模板加入资产清单。",
     )
     if network is not None:
         network.last_scan_at = scan_time

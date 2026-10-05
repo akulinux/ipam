@@ -110,7 +110,7 @@ def show_summary(_args: argparse.Namespace) -> None:
         print(f"资产数量: {len(assets)}")
         print(f"在用地址: {used}")
         print(f"在线资产: {online}")
-        print(f"陌生IP: {sum(asset.is_unknown for asset in assets)}")
+        print(f"待确认IP: {sum(asset.is_unknown for asset in assets)}")
         print(f"冲突资产: {sum(asset.is_conflict for asset in assets)}")
         print(f"待处理告警: {len(alerts)}")
 
@@ -259,7 +259,7 @@ def scan_network(args: argparse.Namespace) -> None:
         print(f"地址数: {job.total}")
         print(f"在线: {job.online}")
         print(f"离线: {job.offline}")
-        print(f"新增陌生IP: {job.new_unknown}")
+        print(f"新增待确认IP: {job.new_unknown}")
         print(f"冲突: {job.conflicts}")
         print(f"耗时: {job.duration_ms} ms")
 
@@ -295,7 +295,7 @@ def list_scans(args: argparse.Namespace) -> None:
                 ("target", "目标"),
                 ("mode", "模式"),
                 ("online", "在线"),
-                ("unknown", "陌生"),
+                ("unknown", "待确认"),
                 ("conflicts", "冲突"),
                 ("started", "时间"),
             ],

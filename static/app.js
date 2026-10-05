@@ -8,6 +8,7 @@ const state = {
   search: "",
   selectedAssets: new Set(),
   selectedScans: new Set(),
+  selectedAlerts: new Set(),
   authenticated: false,
 };
 
@@ -24,7 +25,6 @@ const labels = {
 const app = document.querySelector("#app");
 const modalBackdrop = document.querySelector("#modal-backdrop");
 const modal = document.querySelector("#modal");
-const searchInput = document.querySelector("#global-search");
 const loginScreen = document.querySelector("#login-screen");
 const loginForm = document.querySelector("#login-form");
 const loginError = document.querySelector("#login-error");
@@ -62,16 +62,19 @@ function timeAgo(value) {
   return `${Math.floor(hours / 24)} 天前`;
 }
 
-function statusPill(status, online = false, unknown = false) {
+function statusPill(status, online = false, unknown = false, conflict = false, scanned = false) {
   const map = {
     在用: ["status-inuse", "在用"],
     闲置: ["status-idle", "闲置"],
     预留: ["status-reserved", "预留"],
   };
-  if (unknown) return `<span class="status-pill status-unknown">${esc(status || "在用")} · 陌生</span>`;
-  if (online && status === "在用") return '<span class="status-pill status-online">在用 · 在线</span>';
-  const [klass, text] = map[status] || ["status-idle", status || "未知"];
-  return `<span class="status-pill ${klass}">${text}</span>`;
+  const [adminClass, adminText] = map[status] || ["status-idle", status || "未知"];
+  if (conflict) return `<span class="status-pill status-conflict">${esc(adminText)} · 冲突</span>`;
+  if (unknown) return `<span class="status-pill status-unknown">${esc(adminText)} · 陌生</span>`;
+  if (scanned) {
+    return `<span class="status-pill ${online ? "status-online" : "status-offline"}">${esc(adminText)} · ${online ? "在线" : "离线"}</span>`;
+  }
+  return `<span class="status-pill ${adminClass}">${esc(adminText)}</span>`;
 }
 
 function pageHeading(eyebrow, title, description, actions = "") {
@@ -84,6 +87,14 @@ function pageHeading(eyebrow, title, description, actions = "") {
 function setShellTitle() {
   document.querySelector("#breadcrumb-current").textContent = labels[state.view];
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === state.view));
+  const isAssetView = state.view === "assets";
+  const searchMount = document.querySelector("#global-search-mount");
+  if (searchMount) {
+    searchMount.innerHTML = isAssetView ? `<label class="search-box" id="global-search-box">
+      <span aria-hidden="true">⌕</span>
+      <input id="global-search" type="search" aria-label="搜索资产" value="${esc(state.search)}" placeholder="搜索 IP、设备、责任人..." />
+    </label>` : "";
+  }
 }
 
 function statCard(icon, tone, label, value, meta, accent = "") {
@@ -193,6 +204,10 @@ function selectedScanIds() {
   return [...state.selectedScans].map((value) => Number(value));
 }
 
+function selectedAlertIds() {
+  return [...state.selectedAlerts].map((value) => Number(value));
+}
+
 function updateBulkControls() {
   const count = state.selectedAssets.size;
   const countNode = document.querySelector("#asset-selected-count");
@@ -223,13 +238,28 @@ function updateScanControls() {
   }
 }
 
+function updateAlertControls() {
+  const count = state.selectedAlerts.size;
+  const countNode = document.querySelector("#alert-selected-count");
+  if (countNode) countNode.textContent = `已选 ${count} 条`;
+  document.querySelectorAll("[data-alert-bulk-action]").forEach((button) => { button.disabled = count === 0; });
+
+  const checks = [...document.querySelectorAll(".alert-select")];
+  const selectAll = document.querySelector("#alert-select-all");
+  if (selectAll) {
+    const checkedCount = checks.filter((input) => input.checked).length;
+    selectAll.checked = checks.length > 0 && checkedCount === checks.length;
+    selectAll.indeterminate = checkedCount > 0 && checkedCount < checks.length;
+  }
+}
+
 function scanResultMessage(result) {
   const items = result.items || [];
   const online = items.reduce((sum, item) => sum + Number(item.online || 0), 0);
   const added = items.reduce((sum, item) => sum + Number(item.new_unknown || 0), 0);
   const warning = result.warnings?.length ? `${result.warnings[0]} ` : "";
   const count = items.length > 1 ? `${items.length} 个任务，` : "";
-  return `${warning}扫描完成：${count}在线 ${online}，新增入库 ${added}`;
+  return `${warning}扫描完成：${count}在线 ${online}，新增待确认 ${added}`;
 }
 
 async function renderDashboard() {
@@ -254,7 +284,7 @@ async function renderDashboard() {
   <section class="stats-grid">
     ${statCard("▦", "blue", "地址总量", summary.total_addresses.toLocaleString(), "个可管理地址", "↑ 12")}
     ${statCard("●", "teal", "在线设备", summary.online.toLocaleString(), `已登记 ${summary.used} 个`, "↑ 5.8%")}
-    ${statCard("!", "amber", "待处理告警", summary.open_alerts, `${summary.unknown} 个陌生 IP · ${summary.conflicts} 个冲突`, summary.open_alerts ? "需要关注" : "")}
+    ${statCard("!", "amber", "待处理告警", summary.open_alerts, `${summary.unknown} 个待确认 IP · ${summary.conflicts} 个冲突`, summary.open_alerts ? "需要关注" : "")}
     ${statCard("◒", "cyan", "资产利用率", `${summary.utilization}%`, "在用地址 / 可用地址", "本月")}
   </section>
   <section class="visual-grid">
@@ -284,7 +314,7 @@ async function renderDashboard() {
   </section>
   <article class="panel panel-tint-blue" style="margin-top:18px">
     <div class="panel-header"><div><h2>最近扫描任务</h2><p>周期任务与手动扫描记录</p></div><button class="panel-link" data-view="scans">任务中心 →</button></div>
-    <table class="scan-table"><thead><tr><th>扫描目标</th><th>探测方式</th><th>在线</th><th>新增入库</th><th>完成时间</th></tr></thead><tbody>${scanRows || '<tr><td colspan="5"><div class="empty-state">暂无扫描记录</div></td></tr>'}</tbody></table>
+    <table class="scan-table"><thead><tr><th>扫描目标</th><th>探测方式</th><th>在线</th><th>新增待确认</th><th>完成时间</th></tr></thead><tbody>${scanRows || '<tr><td colspan="5"><div class="empty-state">暂无扫描记录</div></td></tr>'}</tbody></table>
   </article>`;
 }
 
@@ -299,7 +329,7 @@ async function renderAssets() {
       <td class="select-cell"><input class="asset-select" type="checkbox" value="${asset.id}" ${state.selectedAssets.has(String(asset.id)) ? "checked" : ""} /></td>
       <td>${asset.sequence}</td>
       <td class="mono">${esc(asset.ip_address.split("/")[0])}</td>
-      <td>${asset.is_conflict ? '<span class="status-pill status-conflict">冲突</span>' : statusPill(asset.status, asset.is_online, asset.is_unknown)}</td>
+      <td>${statusPill(asset.status, asset.is_online, asset.is_unknown, asset.is_conflict, Boolean(asset.last_scan_at))}</td>
       <td class="mono">${esc(asset.mask)}</td>
       <td class="mono">${esc(asset.gateway)}</td>
       <td class="mono">${esc(asset.mac)}</td>
@@ -344,7 +374,7 @@ async function renderScans() {
   [...state.selectedScans].forEach((id) => { if (!visibleIds.includes(id)) state.selectedScans.delete(id); });
   const rows = items.map((scan) => `<tr><td class="select-cell"><input class="scan-select" type="checkbox" value="${scan.id}" ${state.selectedScans.has(String(scan.id)) ? "checked" : ""} /></td><td class="mono">${esc(scan.target)}</td><td>实时扫描</td><td>${scan.total}</td><td>${scan.online}</td><td>${scan.offline}</td><td>${scan.new_unknown}</td><td>${scan.conflicts}</td><td>${timeAgo(scan.started_at)}</td></tr>`).join("");
   app.innerHTML = pageHeading("SCAN CENTER", "扫描任务", "ICMP 不可达时自动回退 TCP 探测，兼容禁 Ping 环境", `<button class="btn btn-primary" data-action="open-run-scan">◌ <span>发起扫描</span></button>`) + `
-  <section class="scan-layout"><article class="panel run-panel"><h2>快速扫描</h2><p>可填单个 IP 或 CIDR；留空时使用已选网段。</p><div class="form-field"><label>自定义扫描目标</label><input id="quick-scan-custom" placeholder="192.168.1.100 或 10.0.0.0/24" /></div><div class="form-field"><label>已保存网段</label><div class="check-list" id="quick-scan-networks"></div></div><button class="btn btn-primary" data-action="run-quick-scan">▶ 开始扫描</button><div class="scan-note">实时扫描会把新发现的在线 IP 按资产模板加入资产清单；离线地址只记录在扫描统计中。</div></article><article class="panel scan-history"><div class="panel-header"><div><h2>扫描历史</h2><p>最近扫描任务</p></div><div class="scan-actions"><span class="bulk-count" id="scan-selected-count">已选 ${state.selectedScans.size} 条</span><button class="btn btn-small btn-danger" data-action="delete-selected-scans" data-scan-bulk-action ${state.selectedScans.size ? "" : "disabled"}>× 删除选中</button><button class="btn btn-small btn-danger" data-action="delete-all-scans" ${items.length ? "" : "disabled"}>清空历史</button></div></div><div class="asset-table-wrap"><table class="asset-table"><thead><tr><th class="select-cell"><input id="scan-select-all" type="checkbox" ${visibleIds.length && visibleIds.every((id) => state.selectedScans.has(id)) ? "checked" : ""} /></th><th>目标</th><th>类型</th><th>地址数</th><th>在线</th><th>离线</th><th>新增入库</th><th>冲突</th><th>时间</th></tr></thead><tbody>${rows || '<tr><td colspan="9"><div class="empty-state">暂无任务</div></td></tr>'}</tbody></table></div></article></section>`;
+  <section class="scan-layout"><article class="panel run-panel"><h2>快速扫描</h2><p>可填单个 IP 或 CIDR；留空时使用已选网段。</p><div class="form-field"><label>自定义扫描目标</label><input id="quick-scan-custom" placeholder="192.168.1.100 或 10.0.0.0/24" /></div><div class="form-field"><label>已保存网段</label><div class="check-list" id="quick-scan-networks"></div></div><button class="btn btn-primary" data-action="run-quick-scan">▶ 开始扫描</button><div class="scan-note">实时扫描会把新发现的 IP 按资产模板加入资产清单；在线默认在用，离线默认闲置，并先标记为陌生待确认。</div></article><article class="panel scan-history"><div class="panel-header"><div><h2>扫描历史</h2><p>最近扫描任务</p></div><div class="scan-actions"><span class="bulk-count" id="scan-selected-count">已选 ${state.selectedScans.size} 条</span><button class="btn btn-small btn-danger" data-action="delete-selected-scans" data-scan-bulk-action ${state.selectedScans.size ? "" : "disabled"}>× 删除选中</button><button class="btn btn-small btn-danger" data-action="delete-all-scans" ${items.length ? "" : "disabled"}>清空历史</button></div></div><div class="asset-table-wrap"><table class="asset-table"><thead><tr><th class="select-cell"><input id="scan-select-all" type="checkbox" ${visibleIds.length && visibleIds.every((id) => state.selectedScans.has(id)) ? "checked" : ""} /></th><th>目标</th><th>类型</th><th>地址数</th><th>在线</th><th>离线</th><th>新增待确认</th><th>冲突</th><th>时间</th></tr></thead><tbody>${rows || '<tr><td colspan="9"><div class="empty-state">暂无任务</div></td></tr>'}</tbody></table></div></article></section>`;
   const networks = await api("/api/networks");
   const selectedIds = new Set(networks.items[0] ? [String(networks.items[0].id)] : []);
   document.querySelector("#quick-scan-networks").innerHTML = networkChoiceList(networks.items, selectedIds);
@@ -353,8 +383,22 @@ async function renderScans() {
 
 async function renderAlerts() {
   const { items } = await api("/api/alerts", { method: "GET" });
-  const cards = items.map((alert) => `<article class="alert-card severity-${alert.severity}"><div class="alert-icon ${alert.severity}">${alert.severity === "critical" ? "!" : "⚠"}</div><div><h3>${esc(alert.title)}</h3><p>${esc(alert.description)}</p><div class="alert-meta">${esc(alert.ip_cidr)} · ${timeAgo(alert.created_at)}</div></div><button class="btn btn-small" data-action="resolve-alert" data-id="${alert.id}">标记已处理</button></article>`).join("");
-  app.innerHTML = pageHeading("SECURITY WATCH", "安全告警", `${items.length} 个待处理事件，持续关注陌生接入与地址冲突`, `<button class="btn" data-action="refresh">↻ <span>刷新告警</span></button>`) + `<div class="alerts-list">${cards || '<div class="panel"><div class="empty-state">所有告警都已处理，网络很安静</div></div>'}</div>`;
+  const visibleIds = items.map((alert) => String(alert.id));
+  [...state.selectedAlerts].forEach((id) => { if (!visibleIds.includes(id)) state.selectedAlerts.delete(id); });
+  document.querySelector("#nav-alert-count").textContent = items.length;
+  const cards = items.map((alert) => `<article class="alert-card severity-${alert.severity}">
+    <label class="alert-select-cell" title="选择告警"><input class="alert-select" type="checkbox" value="${alert.id}" ${state.selectedAlerts.has(String(alert.id)) ? "checked" : ""} /></label>
+    <div class="alert-icon ${alert.severity}">${alert.severity === "critical" ? "!" : "⚠"}</div>
+    <div><h3>${esc(alert.title)}</h3><p>${esc(alert.description)}</p><div class="alert-meta">${esc(alert.ip_cidr)} · ${timeAgo(alert.created_at)}</div></div>
+    <button class="btn btn-small" data-action="resolve-alert" data-id="${alert.id}">标记已处理</button>
+  </article>`).join("");
+  const toolbar = items.length ? `<div class="alert-toolbar">
+    <label class="alert-select-all"><input id="alert-select-all" type="checkbox" ${visibleIds.length && visibleIds.every((id) => state.selectedAlerts.has(id)) ? "checked" : ""} /> <span>全选</span></label>
+    <span class="bulk-count" id="alert-selected-count">已选 ${state.selectedAlerts.size} 条</span>
+    <button class="btn btn-small" data-action="resolve-selected-alerts" data-alert-bulk-action ${state.selectedAlerts.size ? "" : "disabled"}>✓ 标记为已处理</button>
+  </div>` : "";
+  app.innerHTML = pageHeading("SECURITY WATCH", "安全告警", `${items.length} 个待处理事件，持续关注待确认 IP 与地址冲突`) + toolbar + `<div class="alerts-list">${cards || '<div class="panel"><div class="empty-state">所有告警都已处理，网络很安静</div></div>'}</div>`;
+  updateAlertControls();
 }
 
 async function render() {
@@ -437,7 +481,7 @@ function networkForm(network = null) {
 async function scanModal(selectedId = "") {
   const networks = await api("/api/networks");
   const selectedIds = selectedId ? new Set([String(selectedId)]) : new Set(networks.items[0] ? [String(networks.items[0].id)] : []);
-  openModal(`<div class="modal-head"><h2>发起扫描</h2><button class="icon-btn" data-action="close-modal">×</button></div><form id="scan-form"><div class="modal-body"><div class="form-field"><label>自定义扫描目标</label><input name="target" placeholder="192.168.1.100 或 10.0.0.0/24" /></div><div class="form-field"><label>已保存网段</label><div class="check-list">${networkChoiceList(networks.items, selectedIds)}</div></div><div class="scan-note">自定义目标优先执行；留空时使用勾选的已保存网段。实时扫描发现在线 IP 后会自动入库。</div></div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">开始扫描</button></div></form>`);
+  openModal(`<div class="modal-head"><h2>发起扫描</h2><button class="icon-btn" data-action="close-modal">×</button></div><form id="scan-form"><div class="modal-body"><div class="form-field"><label>自定义扫描目标</label><input name="target" placeholder="192.168.1.100 或 10.0.0.0/24" /></div><div class="form-field"><label>已保存网段</label><div class="check-list">${networkChoiceList(networks.items, selectedIds)}</div></div><div class="scan-note">自定义目标优先执行；留空时使用勾选的已保存网段。实时扫描发现的新 IP 会自动入库并标记为陌生待确认。</div></div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">开始扫描</button></div></form>`);
 }
 
 function showToast(message) {
@@ -446,6 +490,23 @@ function showToast(message) {
   toast.textContent = message;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 2600);
+}
+
+async function refreshCurrentView(trigger) {
+  const button = trigger?.closest("[data-action='refresh']");
+  if (button) {
+    button.disabled = true;
+    button.classList.add("is-loading");
+  }
+  try {
+    await render();
+    showToast("数据已刷新");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.classList.remove("is-loading");
+    }
+  }
 }
 
 document.addEventListener("click", async (event) => {
@@ -488,6 +549,23 @@ document.addEventListener("click", async (event) => {
     if (scanSelect.checked) state.selectedScans.add(scanSelect.value);
     else state.selectedScans.delete(scanSelect.value);
     updateScanControls();
+    return;
+  }
+  const alertSelectAll = event.target.closest("#alert-select-all");
+  if (alertSelectAll) {
+    document.querySelectorAll(".alert-select").forEach((input) => {
+      input.checked = alertSelectAll.checked;
+      if (input.checked) state.selectedAlerts.add(input.value);
+      else state.selectedAlerts.delete(input.value);
+    });
+    updateAlertControls();
+    return;
+  }
+  const alertSelect = event.target.closest(".alert-select");
+  if (alertSelect) {
+    if (alertSelect.checked) state.selectedAlerts.add(alertSelect.value);
+    else state.selectedAlerts.delete(alertSelect.value);
+    updateAlertControls();
     return;
   }
   const viewTarget = event.target.closest("[data-view]");
@@ -537,10 +615,14 @@ document.addEventListener("click", async (event) => {
       await api("/api/auth/logout", { method: "POST" });
       state.selectedAssets.clear();
       state.selectedScans.clear();
+      state.selectedAlerts.clear();
       showLogin();
       return;
     }
-    if (action === "refresh") await render();
+    if (action === "refresh") {
+      await refreshCurrentView(event.target);
+      return;
+    }
     if (action === "open-add-asset") openModal(assetForm());
     if (action === "edit-asset") {
       const asset = await api(`/api/assets/${event.target.closest("[data-id]").dataset.id}`);
@@ -598,6 +680,14 @@ document.addEventListener("click", async (event) => {
       await api(`/api/alerts/${event.target.closest("[data-id]").dataset.id}/resolve`, { method: "PATCH" });
       showToast("告警已标记为处理");
       await render();
+    }
+    if (action === "resolve-selected-alerts") {
+      const ids = selectedAlertIds();
+      if (!ids.length) return showToast("请先选择告警");
+      const result = await api("/api/alerts/bulk/resolve", { method: "PATCH", body: JSON.stringify({ ids }) });
+      state.selectedAlerts.clear();
+      showToast(`已处理 ${result.resolved} 条告警`);
+      await renderAlerts();
     }
     if (action === "run-quick-scan") {
       const panel = document.querySelector(".run-panel");
@@ -699,7 +789,8 @@ document.querySelector("#import-file").addEventListener("change", async (event) 
   event.target.value = "";
 });
 
-searchInput.addEventListener("input", async (event) => {
+document.addEventListener("input", async (event) => {
+  if (event.target.id !== "global-search") return;
   state.search = event.target.value;
   state.assetPage = 1;
   state.selectedAssets.clear();

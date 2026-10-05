@@ -90,6 +90,10 @@ class ScanBulkDelete(BaseModel):
     all: bool = False
 
 
+class AlertBulkResolve(BaseModel):
+    ids: list[int] = Field(min_length=1)
+
+
 class NetworkCreate(BaseModel):
     name: str
     cidr: str
@@ -428,7 +432,7 @@ def dashboard(db: Session = Depends(get_db)):
             "device_state": [
                 {"label": "在线", "value": online, "tone": "teal"},
                 {"label": "离线", "value": max(used - online, 0), "tone": "gray"},
-                {"label": "陌生", "value": sum(asset.is_unknown for asset in assets), "tone": "amber"},
+                {"label": "待确认", "value": sum(asset.is_unknown for asset in assets), "tone": "amber"},
                 {"label": "冲突", "value": sum(asset.is_conflict for asset in assets), "tone": "red"},
             ],
             "device_types": [
@@ -571,12 +575,37 @@ def ensure_asset_interface(
     return interface
 
 
+def resolve_pending_ip_alerts(
+    db: Session,
+    asset: IPAsset,
+    *ip_cidrs: str,
+) -> None:
+    refs = {value for value in (asset.ip_cidr, *ip_cidrs) if value}
+    hosts = {value.split("/", 1)[0] for value in refs}
+    if not refs and not hosts:
+        return
+
+    now = datetime.utcnow()
+    alerts = db.scalars(
+        select(Alert).where(
+            Alert.alert_type == "unknown_ip",
+            Alert.status == "open",
+        )
+    ).all()
+    for alert in alerts:
+        alert_host = alert.ip_cidr.split("/", 1)[0]
+        if alert.ip_cidr in refs or alert_host in hosts:
+            alert.status = "resolved"
+            alert.resolved_at = now
+
+
 def apply_asset_changes(
     db: Session,
     asset: IPAsset,
     changes: dict,
     allow_ip_change: bool = True,
 ) -> None:
+    previous_ip_cidr = asset.ip_cidr
     if "device_type" in changes:
         changes["device_type"] = normalize_device_type(changes["device_type"])
     if "ip_address" in changes and not allow_ip_change:
@@ -621,6 +650,8 @@ def apply_asset_changes(
         asset.ip_cidr.split("/", 1)[0],
         changes,
     )
+    if changes:
+        resolve_pending_ip_alerts(db, asset, previous_ip_cidr)
     if changes and (asset.is_unknown or asset.source == "scan"):
         asset.is_unknown = False
         asset.source = "manual"
@@ -889,6 +920,30 @@ def list_alerts(include_resolved: bool = False, db: Session = Depends(get_db)):
     if not include_resolved:
         query = query.where(Alert.status == "open")
     return {"items": [alert_payload(alert) for alert in db.scalars(query).all()]}
+
+
+@app.patch("/api/alerts/bulk/resolve")
+def bulk_resolve_alerts(
+    payload: AlertBulkResolve,
+    db: Session = Depends(get_db),
+):
+    ids = list(dict.fromkeys(payload.ids))
+    alerts = db.scalars(select(Alert).where(Alert.id.in_(ids))).all()
+    alerts_by_id = {alert.id: alert for alert in alerts}
+    missing = [alert_id for alert_id in ids if alert_id not in alerts_by_id]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"告警不存在：{', '.join(map(str, missing))}")
+
+    now = datetime.utcnow()
+    resolved = 0
+    for alert_id in ids:
+        alert = alerts_by_id[alert_id]
+        if alert.status != "resolved":
+            alert.status = "resolved"
+            alert.resolved_at = now
+            resolved += 1
+    db.commit()
+    return {"resolved": resolved}
 
 
 @app.patch("/api/alerts/{alert_id}/resolve")

@@ -48,6 +48,28 @@ def normalize_reference_data(connection, table_names: set[str]) -> None:
                 {"old_value": old_value, "new_value": new_value},
             )
 
+    if "alerts" in table_names:
+        connection.execute(
+            text(
+                "UPDATE alerts SET title = :title "
+                "WHERE alert_type = 'unknown_ip' AND title <> :title"
+            ),
+            {"title": "发现待确认 IP"},
+        )
+        connection.execute(
+            text(
+                "UPDATE alerts SET description = :description "
+                "WHERE alert_type = 'unknown_ip' "
+                "AND (description LIKE :old_register_text "
+                "OR description LIKE :old_unknown_text)"
+            ),
+            {
+                "description": "扫描发现该 IP 尚未人工维护资产信息，请核验后补全。",
+                "old_register_text": "%未在资产库登记%",
+                "old_unknown_text": "%陌生%接入%",
+            },
+        )
+
 
 def ensure_schema() -> None:
     Base.metadata.create_all(bind=engine)
